@@ -1,0 +1,120 @@
+version: '3.8'
+
+services:
+  gateway:
+    image: nginx:latest
+    ports:
+      - "80:80"
+    volumes:
+      - ../gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - catalogue-service
+      - order-service
+      - inventory-service
+      - payment-service
+
+  catalogue-service:
+    build: ../services/catalogue-service
+    environment:
+      - PORT=3002
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=smartretailx_catalogue
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - JWT_SECRET=dev-secret
+    depends_on:
+      - postgres
+
+  order-service:
+    build: ../services/order-service
+    environment:
+      - PORT=3003
+      - AWS_REGION=eu-west-2
+      - DYNAMODB_ENDPOINT=http://localstack:4566
+      - SNS_ENDPOINT=http://localstack:4566
+      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - DYNAMODB_ORDERS_TABLE=smartretailx-orders
+      - JWT_SECRET=dev-secret
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    depends_on:
+      - localstack
+
+  inventory-service:
+    build: ../services/inventory-service
+    environment:
+      - PORT=3004
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=smartretailx_inventory
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - AWS_REGION=eu-west-2
+      - SQS_ENDPOINT=http://localstack:4566
+      - SNS_ENDPOINT=http://localstack:4566
+      - SQS_QUEUE_URL=http://localstack:4566/000000000000/inventory-queue
+      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - JWT_SECRET=dev-secret
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    depends_on:
+      - postgres
+      - localstack
+
+  payment-service:
+    build: ../services/payment-service
+    environment:
+      - PORT=3005
+      - AWS_REGION=eu-west-2
+      - SNS_ENDPOINT=http://localstack:4566
+      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - JWT_SECRET=dev-secret
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    depends_on:
+      - localstack
+
+  postgres:
+    image: postgres:15
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_MULTIPLE_DATABASES=smartretailx_catalogue,smartretailx_inventory
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/init.sh
+
+  localstack:
+    image: localstack/localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=sns,sqs,dynamodb,cognito,lambda
+      - DEBUG=1
+      - DEFAULT_REGION=eu-west-2
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    volumes:
+      - ./localstack-init.sh:/etc/localstack/init/ready.d/init.sh
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
