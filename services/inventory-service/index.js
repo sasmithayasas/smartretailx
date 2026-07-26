@@ -1,0 +1,99 @@
+'use strict';
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const { initDb } = require('./lib/db');
+const inventoryRoutes = require('./routes/inventory');
+const { SQSClient, ReceiveMessageCommand, DeleteMessageCommand } = require('@aws-sdk/client-sqs');
+const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
+const { pool } = require('./lib/db');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Prometheus Metrics setup
+const client = require('prom-client');
+const collectDefaultMetrics = client.collectDefaultMetrics;
+collectDefaultMetrics({ register: client.register });
+
+const httpRequestDurationMicroseconds = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'Duration of HTTP requests in seconds',
+  labelNames: ['method', 'route', 'code'],
+  buckets: [0.1, 0.3, 0.5, 0.7, 1, 3, 5, 7, 10]
+});
+
+app.use((req, res, next) => {
+  const end = httpRequestDurationMicroseconds.startTimer();
+  res.on('finish', () => {
+    end({ method: req.method, route: req.route ? req.route.path : req.path, code: res.statusCode });
+  });
+  next();
+});
+
+app.get('/metrics', async (req, res) => {
+  res.set('Content-Type', client.register.contentType);
+  res.end(await client.register.metrics());
+});
+
+app.get('/health', (req, res) => res.json({ status: 'ok', service: 'inventory-service' }));
+app.use('/api/v1/inventory', inventoryRoutes);
+
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
+});
+
+const sqs = new SQSClient({ region: process.env.AWS_REGION || 'eu-west-2', ...(process.env.SQS_ENDPOINT && { endpoint: process.env.SQS_ENDPOINT }) });
+const sns = new SNSClient({ region: process.env.AWS_REGION || 'eu-west-2', ...(process.env.SNS_ENDPOINT && { endpoint: process.env.SNS_ENDPOINT }) });
+
+async function pollSQS() {
+  if (!process.env.SQS_QUEUE_URL) return;
+  try {
+    const data = await sqs.send(new ReceiveMessageCommand({
+      QueueUrl: process.env.SQS_QUEUE_URL,
+      MaxNumberOfMessages: 10,
+      WaitTimeSeconds: 20
+    }));
+
+    if (data.Messages) {
+      for (const msg of data.Messages) {
+        const body = JSON.parse(msg.Body);
+        // If it's an SNS notification via SQS, the actual message is in body.Message
+        const event = body.Message ? JSON.parse(body.Message) : body;
+        
+        if (event.eventType === 'OrderPlaced') {
+          console.log('Processing OrderPlaced event for inventory deduction');
+          for (const item of event.items) {
+            const result = await pool.query(
+              'UPDATE inventory SET stock_level = stock_level - $1 WHERE sku = $2 RETURNING *',
+              [item.quantity, item.productId || item.sku]
+            );
+            if (result.rowCount > 0 && result.rows[0].stock_level < result.rows[0].low_stock_threshold) {
+              await sns.send(new PublishCommand({
+                TopicArn: process.env.SNS_TOPIC_ARN,
+                Message: JSON.stringify({ eventType: 'LowStock', sku: result.rows[0].sku, stock: result.rows[0].stock_level })
+              })).catch(console.warn);
+            }
+          }
+        }
+
+        await sqs.send(new DeleteMessageCommand({ QueueUrl: process.env.SQS_QUEUE_URL, ReceiptHandle: msg.ReceiptHandle }));
+      }
+    }
+  } catch (err) {
+    console.error('Error polling SQS:', err);
+  }
+  setTimeout(pollSQS, 1000);
+}
+
+const PORT = process.env.PORT || 3004;
+if (require.main === module) {
+  initDb().then(() => {
+    app.listen(PORT, () => console.log(`Inventory Service running on port ${PORT}`));
+    if (process.env.SQS_QUEUE_URL) pollSQS();
+  }).catch(err => { console.error('DB init failed:', err); process.exit(1); });
+}
+
+module.exports = app;
