@@ -45,8 +45,8 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
 });
 
-const sqs = new SQSClient({ region: process.env.AWS_REGION || 'eu-west-2', ...(process.env.SQS_ENDPOINT && { endpoint: process.env.SQS_ENDPOINT }) });
-const sns = new SNSClient({ region: process.env.AWS_REGION || 'eu-west-2', ...(process.env.SNS_ENDPOINT && { endpoint: process.env.SNS_ENDPOINT }) });
+const sqs = new SQSClient({ region: process.env.AWS_REGION || 'ap-south-1', ...(process.env.SQS_ENDPOINT && { endpoint: process.env.SQS_ENDPOINT }) });
+const sns = new SNSClient({ region: process.env.AWS_REGION || 'ap-south-1', ...(process.env.SNS_ENDPOINT && { endpoint: process.env.SNS_ENDPOINT }) });
 
 async function pollSQS() {
   if (!process.env.SQS_QUEUE_URL) return;
@@ -70,11 +70,22 @@ async function pollSQS() {
               'UPDATE inventory SET stock_level = stock_level - $1 WHERE sku = $2 RETURNING *',
               [item.quantity, item.productId || item.sku]
             );
-            if (result.rowCount > 0 && result.rows[0].stock_level < result.rows[0].low_stock_threshold) {
+            if (result.rowCount > 0) {
+              const stock = result.rows[0].stock_level;
+              const sku = result.rows[0].sku;
+              
+              // Broadcast the updated stock for CQRS
               await sns.send(new PublishCommand({
                 TopicArn: process.env.SNS_TOPIC_ARN,
-                Message: JSON.stringify({ eventType: 'LowStock', sku: result.rows[0].sku, stock: result.rows[0].stock_level })
+                Message: JSON.stringify({ eventType: 'StockUpdated', sku, stock })
               })).catch(console.warn);
+
+              if (stock < result.rows[0].low_stock_threshold) {
+                await sns.send(new PublishCommand({
+                  TopicArn: process.env.SNS_TOPIC_ARN,
+                  Message: JSON.stringify({ eventType: 'LowStock', sku, stock })
+                })).catch(console.warn);
+              }
             }
           }
         }

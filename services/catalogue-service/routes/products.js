@@ -89,15 +89,23 @@ router.get('/:id', async (req, res, next) => {
  */
 router.post('/', authenticate, async (req, res, next) => {
   try {
-    const { sku, name, price, unit, category, description } = req.body;
+    const { sku, name, price, unit, category, description, stock } = req.body;
     if (!sku || !name || price === undefined || !unit || !category)
       return res.status(400).json({ error: 'sku, name, price, unit, and category are required' });
 
     const result = await pool.query(
-      'INSERT INTO products (sku, name, price, unit, category, description) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-      [sku, name, price, unit, category, description || '']
+      'INSERT INTO products (sku, name, price, unit, category, description, stock) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+      [sku, name, price, unit, category, description || '', parseInt(stock) || 0]
     );
     res.status(201).json(result.rows[0]);
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id', authenticate, async (req, res, next) => {
+  try {
+    const result = await pool.query('DELETE FROM products WHERE product_id = $1 RETURNING *', [req.params.id]);
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Product not found' });
+    res.json({ message: 'Product deleted', product: result.rows[0] });
   } catch (err) { next(err); }
 });
 

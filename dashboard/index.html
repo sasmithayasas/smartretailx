@@ -130,10 +130,10 @@
             <button class="btn btn-sm btn-ghost" onclick="checkHealth()">Refresh</button>
           </div>
           <div class="health-grid" id="health-status-overview">
-            <div class="health-item loading" id="health-user-ov"><span class="health-dot"></span> User Service</div>
-            <div class="health-item loading" id="health-product-ov"><span class="health-dot"></span> Product Service</div>
+            <div class="health-item loading" id="health-catalogue-ov"><span class="health-dot"></span> Catalogue Service</div>
             <div class="health-item loading" id="health-order-ov"><span class="health-dot"></span> Order Service</div>
-            <div class="health-item loading" id="health-notify-ov"><span class="health-dot"></span> Notification Service</div>
+            <div class="health-item loading" id="health-inventory-ov"><span class="health-dot"></span> Inventory Service</div>
+            <div class="health-item loading" id="health-payment-ov"><span class="health-dot"></span> Payment Service</div>
           </div>
         </div>
 
@@ -152,9 +152,25 @@
           <h3>Product Catalogue</h3>
           <button class="btn btn-primary btn-sm" id="add-product-btn" onclick="openProductModal()">+ Add Product</button>
         </div>
-        <div class="section-card">
-          <div id="products-table-container"><div class="loader-center"><div class="spinner-lg"></div></div></div>
+        <div id="products-grid" class="products-grid">
+          <!-- Populated by JS -->
         </div>
+
+        <template id="product-card-template">
+          <div class="product-card">
+            <div class="product-image"></div>
+            <div class="product-details">
+              <h4 class="product-name"></h4>
+              <p class="product-category"></p>
+              <div class="product-price-row">
+                <span class="product-price"></span>
+                <span class="product-stock badge badge-info">Stock: 0</span>
+              </div>
+              <button class="btn btn-primary btn-sm mt-8 buy-now-btn" style="width: 100%;">Buy Now</button>
+              <button class="btn btn-danger btn-sm mt-8 delete-btn" style="width: 100%; margin-top: 4px;">Delete</button>
+            </div>
+          </div>
+        </template>
       </section>
 
       <!-- ORDERS TAB -->
@@ -162,6 +178,7 @@
         <div class="section-header mb-16">
           <h3>All Orders</h3>
           <div class="filter-row">
+            <button class="btn btn-primary btn-sm" onclick="simulateOrder()">+ Simulate Order</button>
             <select id="order-status-filter" onchange="filterOrders()" class="select-input">
               <option value="">All Statuses</option>
               <option value="pending">Pending</option>
@@ -177,6 +194,8 @@
         </div>
       </section>
 
+
+
       <!-- HEALTH TAB -->
       <section id="tab-health" class="tab-content hidden">
         <div class="section-header mb-16">
@@ -184,21 +203,13 @@
           <button class="btn btn-primary btn-sm" onclick="checkHealth()">Run Health Check</button>
         </div>
         <div class="health-cards-grid">
-          <div class="health-card" id="hcard-user">
+          <div class="health-card" id="hcard-catalogue">
             <div class="health-card-header">
-              <span class="health-card-name">User Service</span>
-              <span class="health-badge loading" id="hbadge-user">Checking...</span>
-            </div>
-            <div class="health-card-url">Port 3001 · /health</div>
-            <div class="health-card-detail" id="hdetail-user">—</div>
-          </div>
-          <div class="health-card" id="hcard-product">
-            <div class="health-card-header">
-              <span class="health-card-name">Product Service</span>
-              <span class="health-badge loading" id="hbadge-product">Checking...</span>
+              <span class="health-card-name">Catalogue Service</span>
+              <span class="health-badge loading" id="hbadge-catalogue">Checking...</span>
             </div>
             <div class="health-card-url">Port 3002 · /health</div>
-            <div class="health-card-detail" id="hdetail-product">—</div>
+            <div class="health-card-detail" id="hdetail-catalogue">—</div>
           </div>
           <div class="health-card" id="hcard-order">
             <div class="health-card-header">
@@ -208,13 +219,21 @@
             <div class="health-card-url">Port 3003 · /health</div>
             <div class="health-card-detail" id="hdetail-order">—</div>
           </div>
-          <div class="health-card" id="hcard-notify">
+          <div class="health-card" id="hcard-inventory">
             <div class="health-card-header">
-              <span class="health-card-name">Notification Service</span>
-              <span class="health-badge loading" id="hbadge-notify">Event-Driven</span>
+              <span class="health-card-name">Inventory Service</span>
+              <span class="health-badge loading" id="hbadge-inventory">Checking...</span>
             </div>
-            <div class="health-card-url">SQS Poller · No HTTP</div>
-            <div class="health-card-detail" id="hdetail-notify">Listens to SQS queue for OrderPlaced events</div>
+            <div class="health-card-url">Port 3004 · /health</div>
+            <div class="health-card-detail" id="hdetail-inventory">—</div>
+          </div>
+          <div class="health-card" id="hcard-payment">
+            <div class="health-card-header">
+              <span class="health-card-name">Payment Service</span>
+              <span class="health-badge loading" id="hbadge-payment">Checking...</span>
+            </div>
+            <div class="health-card-url">Port 3005 · /health</div>
+            <div class="health-card-detail" id="hdetail-payment">—</div>
           </div>
         </div>
 
@@ -223,13 +242,11 @@
             <h3>API Endpoints</h3>
           </div>
           <div class="endpoint-list">
-            <div class="endpoint-item"><span class="method get">GET</span><code>/api/v1/products</code><span class="ep-desc">List all products</span></div>
-            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/products</code><span class="ep-desc">Create product (auth required)</span></div>
-            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/auth/register</code><span class="ep-desc">Register a new user</span></div>
-            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/auth/login</code><span class="ep-desc">Login and get JWT</span></div>
-            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/orders</code><span class="ep-desc">Place an order (auth required)</span></div>
-            <div class="endpoint-item"><span class="method get">GET</span><code>/api/v1/orders/:id</code><span class="ep-desc">Get order by ID</span></div>
-            <div class="endpoint-item"><span class="method put">PUT</span><code>/api/v1/orders/:id/status</code><span class="ep-desc">Update order status</span></div>
+            <div class="endpoint-item"><span class="method get">GET</span><code>/api/v1/catalogue</code><span class="ep-desc">List all products</span></div>
+            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/catalogue</code><span class="ep-desc">Create product</span></div>
+            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/orders</code><span class="ep-desc">Place an order</span></div>
+            <div class="endpoint-item"><span class="method get">GET</span><code>/api/v1/inventory/:sku</code><span class="ep-desc">Check inventory</span></div>
+            <div class="endpoint-item"><span class="method post">POST</span><code>/api/v1/payment/process</code><span class="ep-desc">Process payment</span></div>
           </div>
         </div>
       </section>
@@ -244,10 +261,14 @@
         <button onclick="closeProductModal()" class="modal-close">✕</button>
       </div>
       <form id="product-form">
-        <div class="form-group"><label>Product Name</label><input id="p-name" type="text" placeholder="e.g. Premium Laptop" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label>SKU</label><input id="p-sku" type="text" placeholder="e.g. LAPT-001" required /></div>
+          <div class="form-group"><label>Product Name</label><input id="p-name" type="text" placeholder="e.g. Premium Laptop" required /></div>
+        </div>
         <div class="form-row">
           <div class="form-group"><label>Price (£)</label><input id="p-price" type="number" step="0.01" min="0" placeholder="99.99" required /></div>
           <div class="form-group"><label>Stock</label><input id="p-stock" type="number" min="0" placeholder="100" required /></div>
+          <div class="form-group"><label>Unit</label><input id="p-unit" type="text" placeholder="e.g. each" value="each" required /></div>
         </div>
         <div class="form-group"><label>Category</label>
           <select id="p-category" required>

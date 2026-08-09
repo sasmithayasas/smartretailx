@@ -13,8 +13,17 @@ services:
       - inventory-service
       - payment-service
 
+  dashboard:
+    build: ../dashboard
+    ports:
+      - "8888:80"
+    volumes:
+      - ../dashboard:/usr/share/nginx/html:ro
+
   catalogue-service:
     build: ../services/catalogue-service
+    ports:
+      - "3002:3002"
     environment:
       - PORT=3002
       - DB_HOST=postgres
@@ -23,17 +32,29 @@ services:
       - DB_USER=postgres
       - DB_PASSWORD=postgres
       - JWT_SECRET=dev-secret
+      - AWS_REGION=ap-south-1
+      - SQS_ENDPOINT=http://localstack:4566
+      - SNS_ENDPOINT=http://localstack:4566
+      - SQS_QUEUE_URL=http://localstack:4566/queue/ap-south-1/000000000000/catalogue-queue
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=ap-south-1
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
 
   order-service:
     build: ../services/order-service
+    ports:
+      - "3003:3003"
     environment:
       - PORT=3003
-      - AWS_REGION=eu-west-2
+      - AWS_REGION=ap-south-1
       - DYNAMODB_ENDPOINT=http://localstack:4566
       - SNS_ENDPOINT=http://localstack:4566
-      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:000000000000:smartretailx-events
       - DYNAMODB_ORDERS_TABLE=smartretailx-orders
       - JWT_SECRET=dev-secret
       - AWS_ACCESS_KEY_ID=test
@@ -43,6 +64,8 @@ services:
 
   inventory-service:
     build: ../services/inventory-service
+    ports:
+      - "3004:3004"
     environment:
       - PORT=3004
       - DB_HOST=postgres
@@ -50,25 +73,30 @@ services:
       - DB_NAME=smartretailx_inventory
       - DB_USER=postgres
       - DB_PASSWORD=postgres
-      - AWS_REGION=eu-west-2
+      - AWS_REGION=ap-south-1
       - SQS_ENDPOINT=http://localstack:4566
       - SNS_ENDPOINT=http://localstack:4566
-      - SQS_QUEUE_URL=http://localstack:4566/000000000000/inventory-queue
-      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - SQS_QUEUE_URL=http://localstack:4566/queue/ap-south-1/000000000000/inventory-queue
+      - SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:000000000000:smartretailx-events
       - JWT_SECRET=dev-secret
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=ap-south-1
     depends_on:
-      - postgres
-      - localstack
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
 
   payment-service:
     build: ../services/payment-service
+    ports:
+      - "3005:3005"
     environment:
       - PORT=3005
-      - AWS_REGION=eu-west-2
+      - AWS_REGION=ap-south-1
       - SNS_ENDPOINT=http://localstack:4566
-      - SNS_TOPIC_ARN=arn:aws:sns:eu-west-2:000000000000:smartretailx-events
+      - SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:000000000000:smartretailx-events
       - JWT_SECRET=dev-secret
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
@@ -86,19 +114,31 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres-init.sh:/docker-entrypoint-initdb.d/init.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   localstack:
-    image: localstack/localstack
+    image: localstack/localstack:3.8.0
     ports:
       - "4566:4566"
     environment:
-      - SERVICES=sns,sqs,dynamodb,cognito,lambda
+      - SERVICES=sns,sqs,dynamodb
       - DEBUG=1
-      - DEFAULT_REGION=eu-west-2
+      - DEFAULT_REGION=ap-south-1
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
+      - SQS_ENDPOINT_STRATEGY=path
+      - LOCALSTACK_HOST=localstack:4566
     volumes:
       - ./localstack-init.sh:/etc/localstack/init/ready.d/init.sh
+    healthcheck:
+      test: ["CMD", "awslocal", "sqs", "get-queue-url", "--queue-name", "catalogue-queue", "--region", "ap-south-1"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
 
   prometheus:
     image: prom/prometheus:latest

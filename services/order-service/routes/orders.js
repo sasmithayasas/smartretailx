@@ -5,10 +5,10 @@ const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { docClient, TABLE_NAME } = require('../lib/db');
-const { PutCommand, GetCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+const { PutCommand, GetCommand, UpdateCommand, ScanCommand } = require('@aws-sdk/lib-dynamodb');
 
 const sns = new SNSClient({
-  region: process.env.AWS_REGION || 'eu-west-2',
+  region: process.env.AWS_REGION || 'ap-south-1',
   ...(process.env.SNS_ENDPOINT && { endpoint: process.env.SNS_ENDPOINT })
 });
 
@@ -87,6 +87,14 @@ router.put('/:id/status', authenticate, async (req, res, next) => {
     }));
 
     res.json({ message: 'Order status updated', orderId: req.params.id, status });
+  } catch (err) { next(err); }
+});
+
+router.get('/user/:userId', authenticate, async (req, res, next) => {
+  try {
+    // For the admin dashboard, we scan and return all orders
+    const data = await docClient.send(new ScanCommand({ TableName: TABLE_NAME }));
+    res.json({ orders: data.Items || [] });
   } catch (err) { next(err); }
 });
 

@@ -1,12 +1,11 @@
 'use strict';
 
-// ── CONFIG ──────────────────────────────────────────────────────────────────
-// Update API_BASE to your live API Gateway URL when deployed to AWS
 const CONFIG = {
   API_BASE: window.API_GATEWAY_URL || 'http://localhost',
-  USER_SERVICE:    3001,
-  PRODUCT_SERVICE: 3002,
+  CATALOGUE_SERVICE: 3002,
   ORDER_SERVICE:   3003,
+  INVENTORY_SERVICE: 3004,
+  PAYMENT_SERVICE: 3005,
 };
 
 function url(port, path) {
@@ -31,46 +30,17 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   document.getElementById('login-spinner').classList.remove('hidden');
   btn.disabled = true;
   errEl.classList.add('hidden');
-
-  try {
-    const res = await fetch(url(CONFIG.USER_SERVICE, '/api/v1/auth/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-
-    if (res.ok && data.token) {
-      state.token = data.token;
-      state.userEmail = email;
-      document.getElementById('user-badge').textContent = email.split('@')[0];
-      showApp();
-    } else {
-      // Local demo: bypass Cognito and create a mock JWT
-      if (CONFIG.API_BASE.includes('localhost')) {
-        state.token = 'demo-local-token';
-        state.userEmail = email;
-        document.getElementById('user-badge').textContent = email.split('@')[0];
-        showApp();
-      } else {
-        showError('login-error', data.error || 'Invalid credentials');
-      }
-    }
-  } catch (err) {
-    // Local dev fallback: no backend needed for demo
-    if (CONFIG.API_BASE.includes('localhost')) {
-      state.token = 'demo-local-token';
-      state.userEmail = email;
-      document.getElementById('user-badge').textContent = email.split('@')[0];
-      showApp();
-    } else {
-      showError('login-error', 'Cannot connect to auth service. Is it running?');
-    }
-  } finally {
+  // Auth Service is removed. We use a mock token directly.
+  setTimeout(() => {
+    state.token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJkZW1vLXVzZXIiLCJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3ODYwMTQyOTd9.OOzBXeV0RVBTYQ_WMjzpEYL6lntxCU3DlxdaKXPBGj8';
+    state.userEmail = email;
+    document.getElementById('user-badge').textContent = email.split('@')[0];
+    
     document.getElementById('login-btn-text').classList.remove('hidden');
     document.getElementById('login-spinner').classList.add('hidden');
     btn.disabled = false;
-  }
+    showApp();
+  }, 500);
 });
 
 function showApp() {
@@ -119,7 +89,7 @@ async function loadOverview() {
 
 async function loadProductStats() {
   try {
-    const data = await apiFetch(CONFIG.PRODUCT_SERVICE, '/api/v1/products?limit=100');
+    const data = await apiFetch(CONFIG.CATALOGUE_SERVICE, '/api/v1/catalogue?limit=100');
     state.allProducts = data.products || [];
     document.getElementById('total-products').textContent = data.count || state.allProducts.length;
   } catch { document.getElementById('total-products').textContent = '—'; }
@@ -163,33 +133,84 @@ function renderRecentOrders(orders) {
 
 // ── PRODUCTS ─────────────────────────────────────────────────────────────────
 async function loadProducts() {
-  document.getElementById('products-table-container').innerHTML = '<div class="loader-center"><div class="spinner-lg"></div></div>';
+  document.getElementById('products-grid').innerHTML = '<div class="loader-center"><div class="spinner-lg"></div></div>';
   try {
-    const data = await apiFetch(CONFIG.PRODUCT_SERVICE, '/api/v1/products?limit=100');
+    const data = await apiFetch(CONFIG.CATALOGUE_SERVICE, '/api/v1/catalogue?limit=100');
     state.allProducts = data.products || [];
-    renderProductsTable(state.allProducts);
+    renderProductsGrid(state.allProducts);
   } catch (err) {
-    document.getElementById('products-table-container').innerHTML = `<div class="empty-state"><p>Could not load products. Is the Product Service running?</p></div>`;
+    document.getElementById('products-grid').innerHTML = `<div class="empty-state"><p>Could not load products. Is the Product Service running?</p></div>`;
   }
 }
 
-function renderProductsTable(products) {
-  const el = document.getElementById('products-table-container');
-  if (!products.length) { el.innerHTML = '<div class="empty-state"><p>No products found. Add one!</p></div>'; return; }
-  el.innerHTML = `
-    <table class="data-table">
-      <thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>
-      <tbody>
-        ${products.map(p => `
-          <tr>
-            <td><strong>${p.name}</strong>${p.description ? `<br><small style="color:var(--text-dim)">${p.description.slice(0,60)}</small>` : ''}</td>
-            <td>${p.category}</td>
-            <td>£${parseFloat(p.price).toFixed(2)}</td>
-            <td><span style="color:${p.stock < 10 ? 'var(--amber)' : 'var(--green)'}">${p.stock}</span></td>
-            <td><button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.productId}')">Delete</button></td>
-          </tr>`).join('')}
-      </tbody>
-    </table>`;
+function renderProductsGrid(products) {
+  const grid = document.getElementById('products-grid');
+  const template = document.getElementById('product-card-template');
+  grid.innerHTML = '';
+  
+  if (!products.length) { 
+    grid.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1"><p>No products found. Add one!</p></div>'; 
+    return; 
+  }
+  
+  products.forEach(p => {
+    const clone = template.content.cloneNode(true);
+    
+    // Basic Details
+    clone.querySelector('.product-name').textContent = p.name;
+    clone.querySelector('.product-category').textContent = p.category;
+    clone.querySelector('.product-price').textContent = `£${parseFloat(p.price).toFixed(2)} / ${p.unit}`;
+    
+    // Stock (from CQRS Cache)
+    const stockEl = clone.querySelector('.product-stock');
+    const stock = p.stock || 0;
+    stockEl.textContent = `Stock: ${stock}`;
+    if (stock === 0) {
+      stockEl.className = 'product-stock badge badge-danger';
+    } else if (stock < 10) {
+      stockEl.className = 'product-stock badge badge-warning';
+    } else {
+      stockEl.className = 'product-stock badge badge-success';
+    }
+
+    // Actions
+    const buyBtn = clone.querySelector('.buy-now-btn');
+    if (stock === 0) {
+      buyBtn.disabled = true;
+      buyBtn.textContent = 'Out of Stock';
+      buyBtn.classList.replace('btn-primary', 'btn-ghost');
+    } else {
+      buyBtn.onclick = () => placeOrder(p.product_id, p.sku, p.price);
+    }
+    
+    clone.querySelector('.delete-btn').onclick = () => deleteProduct(p.product_id);
+    
+    // Random gradient placeholder for image
+    const hue = Math.floor(Math.random() * 360);
+    clone.querySelector('.product-image').style.background = `linear-gradient(135deg, hsl(${hue}, 70%, 60%), hsl(${hue + 40}, 70%, 40%))`;
+    
+    grid.appendChild(clone);
+  });
+}
+
+async function placeOrder(productId, sku, price) {
+  const quantity = parseInt(prompt(`How many ${sku} would you like to buy?`, "1"));
+  if (!quantity || quantity <= 0) return;
+  
+  const body = {
+    userId: state.userEmail || "demo-user",
+    items: [
+      { productId: sku, price: parseFloat(price), quantity: quantity } // using sku as productId for inventory lookup
+    ]
+  };
+  
+  try {
+    await apiFetch(CONFIG.ORDER_SERVICE, '/api/v1/orders', 'POST', body);
+    showToast(`Order placed for ${quantity}x ${sku}!`, 'success');
+    loadProducts(); // refresh stock
+  } catch (err) {
+    showToast('Failed to place order: ' + err.message, 'error');
+  }
 }
 
 function openProductModal() { document.getElementById('product-modal').classList.remove('hidden'); }
@@ -197,15 +218,37 @@ function closeProductModal() { document.getElementById('product-modal').classLis
 
 document.getElementById('product-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const body = {
+  const sku = document.getElementById('p-sku').value;
+  const stock = parseInt(document.getElementById('p-stock').value) || 0;
+  
+  const catalogueBody = {
+    sku: sku,
     name: document.getElementById('p-name').value,
     price: parseFloat(document.getElementById('p-price').value),
-    stock: parseInt(document.getElementById('p-stock').value),
+    unit: document.getElementById('p-unit').value,
     category: document.getElementById('p-category').value,
     description: document.getElementById('p-description').value,
+    stock: stock
   };
+  
+  const inventoryBody = {
+    sku: sku,
+    stock_level: stock,
+    low_stock_threshold: 10
+  };
+
   try {
-    await apiFetch(CONFIG.PRODUCT_SERVICE, '/api/v1/products', 'POST', body);
+    // 1. Save product details to Catalogue Service
+    await apiFetch(CONFIG.CATALOGUE_SERVICE, '/api/v1/catalogue', 'POST', catalogueBody);
+    
+    // 2. Initialize stock level in Inventory Service
+    try {
+      await apiFetch(CONFIG.INVENTORY_SERVICE, '/api/v1/inventory', 'POST', inventoryBody);
+    } catch (invErr) {
+      console.warn("Failed to init stock:", invErr);
+      // Even if stock init fails, the product was created
+    }
+
     closeProductModal();
     showToast('Product created successfully!', 'success');
     loadProducts();
@@ -217,13 +260,50 @@ document.getElementById('product-form').addEventListener('submit', async (e) => 
 async function deleteProduct(id) {
   if (!confirm('Delete this product?')) return;
   try {
-    await apiFetch(CONFIG.PRODUCT_SERVICE, `/api/v1/products/${id}`, 'DELETE');
+    const res = await fetch(url(CONFIG.CATALOGUE_SERVICE, `/api/v1/catalogue/${id}`), {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${state.token}`
+      }
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
     showToast('Product deleted', 'success');
     loadProducts();
-  } catch { showToast('Failed to delete product', 'error'); }
+  } catch (err) { showToast('Failed to delete product: ' + err.message, 'error'); }
 }
 
 // ── ORDERS ────────────────────────────────────────────────────────────────────
+async function simulateOrder() {
+  if (state.allProducts.length === 0) {
+    showToast('No products available to simulate an order. Add a product first!', 'error');
+    return;
+  }
+  // Pick first product with stock > 0
+  const product = state.allProducts.find(p => (p.stock || 0) > 0);
+  if (!product) {
+    showToast('All products are out of stock! Add inventory first.', 'error');
+    return;
+  }
+  const body = {
+    userId: "demo-user",
+    items: [
+      { productId: product.sku, price: parseFloat(product.price), quantity: 1 }
+    ]
+  };
+  try {
+    await apiFetch(CONFIG.ORDER_SERVICE, '/api/v1/orders', 'POST', body);
+    showToast(`Simulated Order Placed for ${product.name}!`, 'success');
+    loadOrders();
+    loadOverview();
+  } catch (err) {
+    showToast('Failed to place simulated order: ' + (err.message || ''), 'error');
+  }
+}
+
 async function loadOrders() {
   document.getElementById('orders-table-container').innerHTML = '<div class="loader-center"><div class="spinner-lg"></div></div>';
   try {
@@ -278,9 +358,10 @@ async function updateOrderStatus(orderId, status) {
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 async function checkHealth() {
   const services = [
-    { key: 'user', port: CONFIG.USER_SERVICE, path: '/health', name: 'User Service' },
-    { key: 'product', port: CONFIG.PRODUCT_SERVICE, path: '/health', name: 'Product Service' },
+    { key: 'catalogue', port: CONFIG.CATALOGUE_SERVICE, path: '/health', name: 'Catalogue Service' },
     { key: 'order', port: CONFIG.ORDER_SERVICE, path: '/health', name: 'Order Service' },
+    { key: 'inventory', port: CONFIG.INVENTORY_SERVICE, path: '/health', name: 'Inventory Service' },
+    { key: 'payment', port: CONFIG.PAYMENT_SERVICE, path: '/health', name: 'Payment Service' },
   ];
 
   for (const svc of services) {
@@ -294,7 +375,7 @@ async function checkHealth() {
 
     try {
       const start = Date.now();
-      const res = await fetch(url(svc.port, svc.path), { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(url(svc.port, svc.path));
       const latency = Date.now() - start;
       const data = await res.json();
       if (res.ok) {
@@ -311,9 +392,6 @@ async function checkHealth() {
     }
   }
 
-  // Notification service is always event-driven, no HTTP
-  const notifyOv = document.getElementById('health-notify-ov');
-  if (notifyOv) { notifyOv.className = 'health-item'; notifyOv.querySelector('.health-dot').style.background = 'var(--purple-light)'; }
 }
 
 // ── API HELPER ────────────────────────────────────────────────────────────────

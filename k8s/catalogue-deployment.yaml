@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalogue-service
+  labels:
+    app: catalogue-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: catalogue-service
+  template:
+    metadata:
+      labels:
+        app: catalogue-service
+    spec:
+      containers:
+      - name: catalogue-service
+        image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-catalogue:latest
+        ports:
+        - containerPort: 3002
+        env:
+        - name: PORT
+          value: "3002"
+        - name: DB_NAME
+          value: "smartretailx_catalogue"
+        - name: SQS_QUEUE_URL
+          value: "https://sqs.ap-south-1.amazonaws.com/787182418761/catalogue-queue"
+        envFrom:
+        - configMapRef:
+            name: smartretailx-config
+        - secretRef:
+            name: smartretailx-secrets

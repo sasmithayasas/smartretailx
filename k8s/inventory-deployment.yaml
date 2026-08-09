@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-service
+  labels:
+    app: inventory-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inventory-service
+  template:
+    metadata:
+      labels:
+        app: inventory-service
+    spec:
+      containers:
+      - name: inventory-service
+        image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-inventory:latest
+        ports:
+        - containerPort: 3004
+        env:
+        - name: PORT
+          value: "3004"
+        - name: DB_NAME
+          value: "smartretailx_inventory"
+        - name: SQS_QUEUE_URL
+          value: "https://sqs.ap-south-1.amazonaws.com/787182418761/inventory-queue"
+        envFrom:
+        - configMapRef:
+            name: smartretailx-config
+        - secretRef:
+            name: smartretailx-secrets

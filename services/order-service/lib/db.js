@@ -2,7 +2,7 @@
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient } = require('@aws-sdk/lib-dynamodb');
 
-const ddbConfig = { region: process.env.AWS_REGION || 'eu-west-2' };
+const ddbConfig = { region: process.env.AWS_REGION || 'ap-south-1' };
 if (process.env.DYNAMODB_ENDPOINT) {
   ddbConfig.endpoint = process.env.DYNAMODB_ENDPOINT;
 }

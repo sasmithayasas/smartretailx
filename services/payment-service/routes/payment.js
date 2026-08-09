@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 
 const sns = new SNSClient({
-  region: process.env.AWS_REGION || 'eu-west-2',
+  region: process.env.AWS_REGION || 'ap-south-1',
   ...(process.env.SNS_ENDPOINT && { endpoint: process.env.SNS_ENDPOINT })
 });
 

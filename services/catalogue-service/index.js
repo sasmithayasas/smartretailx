@@ -53,12 +53,47 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
 });
 
-const { initDb } = require('./lib/db');
+const { initDb, pool } = require('./lib/db');
+const { SQSClient, ReceiveMessageCommand, DeleteMessageCommand } = require('@aws-sdk/client-sqs');
+
+const sqs = new SQSClient({ region: process.env.AWS_REGION || 'ap-south-1', ...(process.env.SQS_ENDPOINT && { endpoint: process.env.SQS_ENDPOINT }) });
+
+async function pollSQS() {
+  if (!process.env.SQS_QUEUE_URL) return;
+  try {
+    const data = await sqs.send(new ReceiveMessageCommand({
+      QueueUrl: process.env.SQS_QUEUE_URL,
+      MaxNumberOfMessages: 10,
+      WaitTimeSeconds: 20
+    }));
+
+    if (data.Messages) {
+      for (const msg of data.Messages) {
+        const body = JSON.parse(msg.Body);
+        const event = body.Message ? JSON.parse(body.Message) : body;
+        
+        if (event.eventType === 'StockUpdated') {
+          console.log(`Updating catalogue cache for SKU ${event.sku} to stock ${event.stock}`);
+          await pool.query(
+            'UPDATE products SET stock = $1, updated_at = NOW() WHERE sku = $2',
+            [event.stock, event.sku]
+          );
+        }
+
+        await sqs.send(new DeleteMessageCommand({ QueueUrl: process.env.SQS_QUEUE_URL, ReceiptHandle: msg.ReceiptHandle }));
+      }
+    }
+  } catch (err) {
+    console.error('Error polling catalogue SQS:', err);
+  }
+  setTimeout(pollSQS, 1000);
+}
 
 const PORT = process.env.PORT || 3002;
 if (require.main === module) {
   initDb().then(() => {
     app.listen(PORT, () => console.log(`Catalogue Service running on port ${PORT}`));
+    if (process.env.SQS_QUEUE_URL) pollSQS();
   }).catch(err => { console.error('DB init failed:', err); process.exit(1); });
 }
 module.exports = app;

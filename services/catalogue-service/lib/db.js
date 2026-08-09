@@ -23,10 +23,16 @@ async function initDb() {
         category VARCHAR(100) NOT NULL,
         price DECIMAL(10,2) NOT NULL,
         unit VARCHAR(20) NOT NULL,
+        stock INTEGER DEFAULT 0,
         description TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
+    `);
+    
+    // Dynamically add the stock column if it doesn't exist (for existing local DBs)
+    await client.query(`
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER DEFAULT 0;
     `);
     console.log('Products table ready');
   } finally {
