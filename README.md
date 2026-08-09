@@ -4,38 +4,39 @@ A cloud-native, microservices-based e-commerce platform built on AWS for the **C
 
 ## Architecture
 
-```
-Internet → Route 53 → CloudFront → API Gateway
-                                      ├── User Service      (ECS Fargate, DynamoDB)
-                                      ├── Product Service   (ECS Fargate, DynamoDB)
-                                      └── Order Service     (ECS Fargate, Aurora RDS)
-                                                │
-                                               SNS Topic
-                                                │
-                                              SQS Queue
-                                                │
-                                      Notification Service  (ECS Fargate, SES)
+```text
+Internet → AWS Load Balancer → Ingress Controller
+                                      ├── Dashboard         (Amazon EKS)
+                                      ├── Catalogue Service (Amazon EKS, Postgres)
+                                      ├── Order Service     (Amazon EKS, DynamoDB)
+                                      │         │
+                                      │        SNS Topic
+                                      │         │
+                                      │       SQS Queues
+                                      │         │
+                                      ├── Inventory Service (Amazon EKS, Postgres)
+                                      └── Payment Service   (Amazon EKS)
 ```
 
 ## Services
 
 | Service | Port | DB | Description |
 |---------|------|----|-------------|
-| User Service | 3001 | DynamoDB | Auth (Cognito), user profiles |
-| Product Service | 3002 | DynamoDB | Product CRUD |
-| Order Service | 3003 | Aurora PostgreSQL | Order placement, SNS events |
-| Notification Service | — | — | SQS consumer, SES emails |
+| Dashboard | 80 | — | Central UI for managing all services |
+| Catalogue Service | 3002 | PostgreSQL | Product CRUD, emits stock events |
+| Order Service | 3003 | DynamoDB | Order placement, SNS events |
+| Inventory Service | 3004 | PostgreSQL | Consumes SQS events, manages stock |
+| Payment Service | 3005 | — | Handles transaction validations |
 
 ## Live URLs (fill in after AWS deployment)
 
 | Resource | URL |
 |----------|-----|
-| Admin Dashboard | `https://d______.cloudfront.net` |
-| API Gateway | `https://______.execute-api.ap-south-1.amazonaws.com/prod` |
-| Swagger – User | `http://<user-alb>/api-docs` |
-| Swagger – Product | `http://<product-alb>/api-docs` |
-| Swagger – Order | `http://<order-alb>/api-docs` |
-| CloudWatch Dashboard | *(shared link from CloudWatch console)* |
+| Dashboard | `http://<aws-load-balancer-url>` |
+| Catalogue API | `http://<catalogue-alb>:3002` |
+| Order API | `http://<order-alb>:3003` |
+| Inventory API | `http://<inventory-alb>:3004` |
+| Payment API | `http://<payment-alb>:3005` |
 
 ## Quick Start (Local)
 
