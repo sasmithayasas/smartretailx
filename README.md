@@ -1,143 +1,124 @@
-# SmartRetailX — Cloud-Native Distributed Platform
+# SmartRetailX — Cloud-Native Distributed Microservices Platform
 
-A cloud-native, microservices-based e-commerce platform built on AWS for the **COMP60010-ECDWA2** assignment.
+A cloud-native, microservices-based e-commerce platform built on **Amazon EKS (Kubernetes)** and **AWS Serverless Infrastructure** for the **COMP60010-ECDWA2** assignment.
 
-## Architecture
+---
+
+## 🏛️ Architecture Overview
 
 ```text
-Internet → AWS Load Balancer → Ingress Controller
-                                      ├── Dashboard         (Amazon EKS)
-                                      ├── Catalogue Service (Amazon EKS, Postgres)
-                                      ├── Order Service     (Amazon EKS, DynamoDB)
-                                      │         │
-                                      │        SNS Topic
-                                      │         │
-                                      │       SQS Queues
-                                      │         │
-                                      ├── Inventory Service (Amazon EKS, Postgres)
-                                      └── Payment Service   (Amazon EKS)
+Internet / Browser (HTTPS / Port 443)
+       │
+       ▼
+Amazon Route 53 (Hosted Zone: yasasretail.cfd)
+       │
+       ├──► dashboard.yasasretail.cfd ──► AWS Load Balancer ──► Dashboard UI (Firebase Auth)
+       ├──► catalogue.yasasretail.cfd ──► AWS Load Balancer ──► Catalogue Service (PostgreSQL)
+       ├──► order.yasasretail.cfd     ──► AWS Load Balancer ──► Order Service (DynamoDB & SNS)
+       ├──► inventory.yasasretail.cfd ──► AWS Load Balancer ──► Inventory Service (PostgreSQL & SQS)
+       └──► payment.yasasretail.cfd   ──► AWS Load Balancer ──► Payment Service
+                                              │
+                                              ▼
+                                    AWS API Gateway (HTTP API)
 ```
 
-## Services
+---
 
-| Service | Port | DB | Description |
-|---------|------|----|-------------|
-| Dashboard | 80 | — | Central UI for managing all services |
-| Catalogue Service | 3002 | PostgreSQL | Product CRUD, emits stock events |
-| Order Service | 3003 | DynamoDB | Order placement, SNS events |
-| Inventory Service | 3004 | PostgreSQL | Consumes SQS events, manages stock |
-| Payment Service | 3005 | — | Handles transaction validations |
+## 📦 Microservices Specification
 
-## Live URLs (fill in after AWS deployment)
+| Service | Port | Database / Storage | Messaging / Events | Description |
+|---|---|---|---|---|
+| **Dashboard** | `80 / 443` | Firebase Auth | — | Admin UI with Firebase JWT Authentication |
+| **Catalogue Service** | `3002 / 443` | PostgreSQL | SQS Consumer | Product CRUD, auto-updates stock on order events |
+| **Order Service** | `3003 / 443` | Amazon DynamoDB | SNS Publisher | Order creation, state management, publishes `OrderPlaced` |
+| **Inventory Service** | `3004 / 443` | PostgreSQL | SQS Consumer | Inventory tracking, processes `OrderPlaced` queue events |
+| **Payment Service** | `3005 / 443` | — | — | Payment verification & transaction processing |
 
-| Resource | URL |
-|----------|-----|
-| Dashboard | `http://<aws-load-balancer-url>` |
-| Catalogue API | `http://<catalogue-alb>:3002` |
-| Order API | `http://<order-alb>:3003` |
-| Inventory API | `http://<inventory-alb>:3004` |
-| Payment API | `http://<payment-alb>:3005` |
+---
 
-## Quick Start (Local)
+## 🔐 Security & Custom Domain (HTTPS / TLS)
+
+- **Custom Domain:** `yasasretail.cfd` registered and managed via **Amazon Route 53**.
+- **SSL / TLS Certificate:** Issued via **AWS Certificate Manager (ACM)** in `ap-south-1` and `us-east-1` for `*.yasasretail.cfd`.
+- **Identity & Access:** **Firebase Authentication** on frontend issuing standard OAuth 2.0 / JWT ID Tokens; validated in Node.js microservices middleware.
+- **Secrets Management:** Sensitive keys and credentials injected dynamically via **Kubernetes Secrets** and **ConfigMaps**.
+
+---
+
+## 🚀 Quick Start (Local Development)
 
 ### Prerequisites
 - Node.js 20+
 - Docker Desktop
-- AWS account (for DynamoDB/Cognito/RDS when deployed)
 
 ### Run Locally with Docker Compose
-
-```bash
+```powershell
 cd infra
-cp .env.example .env   # fill in your AWS credentials
-docker-compose up --build
+docker compose up --build -d
 ```
 
-Services will be available at:
-- User Service:    http://localhost:3001/api-docs
-- Product Service: http://localhost:3002/api-docs
-- Order Service:   http://localhost:3003/api-docs
-- Admin Dashboard: open dashboard/index.html in browser
+Services will be accessible locally at:
+- **Admin Dashboard:** `http://localhost:8888`
+- **Catalogue API:** `http://localhost:3002/health`
+- **Order API:** `http://localhost:3003/health`
+- **Inventory API:** `http://localhost:3004/health`
+- **Payment API:** `http://localhost:3005/health`
 
-### Run a Single Service
+---
 
-```bash
-cd services/product-service
-cp .env.example .env
-npm install
-npm start
+## ☁️ 1-Click AWS EKS Deployment
+
+Automated PowerShell deployment scripts are located in `infra/`:
+
+```powershell
+# 1. Provision Amazon EKS Cluster (ap-south-1)
+.\infra\eksctl.exe create cluster --name smartretailx-cluster --region ap-south-1 --nodegroup-name workers --node-type t3.small --nodes 2 --managed
+
+# 2. Build & Push Docker Images to AWS ECR
+.\infra\push_to_ecr.ps1
+
+# 3. Deploy DynamoDB, SQS, SNS, and Kubernetes Pods/Services
+.\infra\deploy_to_eks.ps1
 ```
 
-## Deploy to AWS ECS Fargate
+---
 
-```bash
-# 1. Authenticate to ECR
-aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <account>.dkr.ecr.ap-south-1.amazonaws.com
+## 🧪 Load Testing
 
-# 2. Build and push each service
-for svc in user-service product-service order-service notification-service; do
-  docker build -t smartretailx-$svc ./services/$svc
-  docker tag smartretailx-$svc:latest <account>.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-$svc:latest
-  docker push <account>.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-$svc:latest
-done
+Performance and spike testing are configured using **k6**:
 
-# 3. Deploy task definitions (see infra/ecs/)
-aws ecs register-task-definition --cli-input-json file://infra/ecs/user-service-task.json
+```powershell
+# Run product catalogue load test
+k6 run tests/k6/load-test-products.js
+
+# Run order placement spike test
+k6 run tests/k6/spike-test-orders.js
 ```
 
-## Load Testing
+---
 
-```bash
-# Install k6
-choco install k6
+## 📂 Project Structure
 
-# Run product service load test
-k6 run --env API_BASE_URL=https://<api-gw>.execute-api.ap-south-1.amazonaws.com/prod tests/k6/load-test-products.js
-
-# Run order service spike test
-k6 run --env API_BASE_URL=https://<api-gw>.execute-api.ap-south-1.amazonaws.com/prod \
-       --env JWT_TOKEN=<your-jwt> \
-       tests/k6/spike-test-orders.js
-```
-
-## API Documentation
-
-Each service exposes Swagger UI at `/api-docs`:
-
-- **Auth**: POST /api/v1/auth/register, POST /api/v1/auth/login
-- **Users**: GET/PUT /api/v1/users/:id
-- **Products**: GET/POST/PUT/DELETE /api/v1/products/:id
-- **Orders**: POST/GET /api/v1/orders, PUT /api/v1/orders/:id/status
-
-## Tech Stack
-
-- **Language**: Node.js 20 (Express.js)
-- **Containerisation**: Docker
-- **Orchestration**: Amazon ECS Fargate
-- **Auth**: Amazon Cognito (OAuth 2.0 / JWT)
-- **Databases**: Amazon DynamoDB, Amazon Aurora PostgreSQL
-- **Messaging**: Amazon SNS + SQS
-- **Email**: Amazon SES
-- **CDN/DNS**: Amazon CloudFront + Route 53
-- **Monitoring**: Amazon CloudWatch + AWS X-Ray
-- **API Docs**: Swagger/OpenAPI 3.0
-
-## Project Structure
-
-```
+```text
 smartretailx/
+├── dashboard/                  # Single Page Application Admin UI (Firebase Auth)
 ├── services/
-│   ├── user-service/         # Auth + user profile service
-│   ├── product-service/      # Product catalogue service
-│   ├── order-service/        # Order processing service
-│   └── notification-service/ # Event-driven notification service
-├── dashboard/                # Hosted admin frontend (S3 + CloudFront)
-├── infra/
-│   ├── docker-compose.yml    # Local development
-│   └── ecs/                  # ECS task definitions
-├── tests/
-│   ├── unit/                 # Jest unit tests
-│   ├── integration/          # Supertest integration tests
-│   └── k6/                   # Load and spike tests
+│   ├── catalogue-service/      # Product management service (Express + Postgres)
+│   ├── order-service/          # Order placement service (Express + DynamoDB + SNS)
+│   ├── inventory-service/      # Inventory tracking service (Express + Postgres + SQS)
+│   └── payment-service/        # Transaction processing service (Express)
+├── k8s/                        # Kubernetes Deployment & Service Manifests
+│   ├── catalogue-deployment.yaml
+│   ├── order-deployment.yaml
+│   ├── inventory-deployment.yaml
+│   ├── payment-deployment.yaml
+│   ├── dashboard.yaml
+│   ├── postgres.yaml
+│   ├── loadbalancers.yaml
+│   └── secrets.yaml
+├── infra/                      # Infrastructure Automation Scripts
+│   ├── docker-compose.yml
+│   ├── push_to_ecr.ps1
+│   └── deploy_to_eks.ps1
 └── README.md
 ```
