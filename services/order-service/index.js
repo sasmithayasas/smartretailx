@@ -8,7 +8,7 @@ const orderRoutes = require('./routes/orders');
 const { initDb } = require('./lib/db');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
 // Prometheus Metrics setup
@@ -47,6 +47,7 @@ const swaggerSpec = swaggerJsdoc({
   apis: ['./routes/*.js'],
 });
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'order-service', docs: '/api-docs', api: '/api/v1/orders' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'order-service' }));
 app.use('/api/v1/orders', orderRoutes);
 app.use((err, req, res, next) => {

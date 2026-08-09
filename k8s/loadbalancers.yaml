@@ -2,11 +2,19 @@ apiVersion: v1
 kind: Service
 metadata:
   name: dashboard-service
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "http"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
 spec:
   selector:
     app: dashboard
   ports:
-  - port: 80
+  - name: http
+    port: 80
+    targetPort: 80
+  - name: https
+    port: 443
     targetPort: 80
   type: LoadBalancer
 ---
@@ -14,11 +22,19 @@ apiVersion: v1
 kind: Service
 metadata:
   name: catalogue-service
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "http"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
 spec:
   selector:
     app: catalogue-service
   ports:
-  - port: 3002
+  - name: http
+    port: 3002
+    targetPort: 3002
+  - name: https
+    port: 443
     targetPort: 3002
   type: LoadBalancer
 ---
@@ -26,11 +42,19 @@ apiVersion: v1
 kind: Service
 metadata:
   name: order-service
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "http"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
 spec:
   selector:
     app: order-service
   ports:
-  - port: 3003
+  - name: http
+    port: 3003
+    targetPort: 3003
+  - name: https
+    port: 443
     targetPort: 3003
   type: LoadBalancer
 ---
@@ -38,11 +62,19 @@ apiVersion: v1
 kind: Service
 metadata:
   name: inventory-service
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "http"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
 spec:
   selector:
     app: inventory-service
   ports:
-  - port: 3004
+  - name: http
+    port: 3004
+    targetPort: 3004
+  - name: https
+    port: 443
     targetPort: 3004
   type: LoadBalancer
 ---
@@ -50,10 +82,18 @@ apiVersion: v1
 kind: Service
 metadata:
   name: payment-service
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "http"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
 spec:
   selector:
     app: payment-service
   ports:
-  - port: 3005
+  - name: http
+    port: 3005
+    targetPort: 3005
+  - name: https
+    port: 443
     targetPort: 3005
   type: LoadBalancer

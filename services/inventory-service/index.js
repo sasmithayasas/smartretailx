@@ -9,7 +9,7 @@ const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { pool } = require('./lib/db');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
 // Prometheus Metrics setup
@@ -37,6 +37,7 @@ app.get('/metrics', async (req, res) => {
   res.end(await client.register.metrics());
 });
 
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'inventory-service', api: '/api/v1/inventory' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'inventory-service' }));
 app.use('/api/v1/inventory', inventoryRoutes);
 

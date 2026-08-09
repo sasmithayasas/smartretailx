@@ -5,7 +5,7 @@ const cors = require('cors');
 const paymentRoutes = require('./routes/payment');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
 // Prometheus Metrics setup
@@ -33,6 +33,7 @@ app.get('/metrics', async (req, res) => {
   res.end(await client.register.metrics());
 });
 
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'payment-service', api: '/api/v1/payment' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'payment-service' }));
 app.use('/api/v1/payment', paymentRoutes);
 

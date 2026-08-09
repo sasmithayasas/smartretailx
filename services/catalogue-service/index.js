@@ -7,7 +7,7 @@ const swaggerJsdoc = require('swagger-jsdoc');
 const catalogueRoutes = require('./routes/products');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
 // Prometheus Metrics setup
@@ -46,6 +46,7 @@ const swaggerSpec = swaggerJsdoc({
   apis: ['./routes/*.js'],
 });
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'catalogue-service', docs: '/api-docs', api: '/api/v1/catalogue' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'catalogue-service' }));
 app.use('/api/v1/catalogue', catalogueRoutes);
 app.use((err, req, res, next) => {

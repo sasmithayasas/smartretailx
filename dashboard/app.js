@@ -2,21 +2,43 @@
 
 const CONFIG = {
   API_BASE: window.API_GATEWAY_URL || 'http://localhost',
-  CATALOGUE_SERVICE: 3002,
-  ORDER_SERVICE:   3003,
-  INVENTORY_SERVICE: 3004,
-  PAYMENT_SERVICE: 3005,
+  CATALOGUE_SERVICE: 'https://catalogue.yasasretail.cfd',
+  ORDER_SERVICE:     'https://order.yasasretail.cfd',
+  INVENTORY_SERVICE: 'https://inventory.yasasretail.cfd',
+  PAYMENT_SERVICE:   'https://payment.yasasretail.cfd',
 };
 
-function url(port, path) {
-  if (CONFIG.API_BASE.includes('amazonaws.com') || CONFIG.API_BASE.includes('cloudfront')) {
-    return `${CONFIG.API_BASE}${path}`;
+function url(portOrUrl, path) {
+  if (typeof portOrUrl === 'string' && portOrUrl.startsWith('http')) {
+    return `${portOrUrl}${path}`;
   }
-  return `${CONFIG.API_BASE}:${port}${path}`;
+  return `http://localhost:${portOrUrl}${path}`;
 }
 
 // ── STATE ────────────────────────────────────────────────────────────────────
 let state = { token: null, userEmail: null, allOrders: [], allProducts: [] };
+
+// ── FIREBASE CONFIG ──────────────────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyCeh0LzgD7R1W0iUpaMpheDCVZ7QJGfbNU",
+  authDomain: "yasasretail.firebaseapp.com",
+  projectId: "yasasretail",
+  storageBucket: "yasasretail.firebasestorage.app",
+  messagingSenderId: "349801477057",
+  appId: "1:349801477057:web:9ed5844082c9afc2e9f540",
+  measurementId: "G-767SDDL9JG"
+};
+firebase.initializeApp(firebaseConfig);
+
+// Automatically restore user session on page refresh
+firebase.auth().onAuthStateChanged(async (user) => {
+  if (user) {
+    state.token = await user.getIdToken(/* forceRefresh */ true);
+    state.userEmail = user.email;
+    document.getElementById('user-badge').textContent = user.email.split('@')[0];
+    showApp();
+  }
+});
 
 // ── AUTH ─────────────────────────────────────────────────────────────────────
 document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -30,17 +52,25 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   document.getElementById('login-spinner').classList.remove('hidden');
   btn.disabled = true;
   errEl.classList.add('hidden');
-  // Auth Service is removed. We use a mock token directly.
-  setTimeout(() => {
-    state.token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJkZW1vLXVzZXIiLCJyb2xlIjoiYWRtaW4iLCJpYXQiOjE3ODYwMTQyOTd9.OOzBXeV0RVBTYQ_WMjzpEYL6lntxCU3DlxdaKXPBGj8';
-    state.userEmail = email;
-    document.getElementById('user-badge').textContent = email.split('@')[0];
+
+  try {
+    const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
+    const user = userCredential.user;
+    state.token = await user.getIdToken();
+    state.userEmail = user.email;
+    document.getElementById('user-badge').textContent = user.email.split('@')[0];
     
     document.getElementById('login-btn-text').classList.remove('hidden');
     document.getElementById('login-spinner').classList.add('hidden');
     btn.disabled = false;
     showApp();
-  }, 500);
+  } catch (error) {
+    document.getElementById('login-btn-text').classList.remove('hidden');
+    document.getElementById('login-spinner').classList.add('hidden');
+    btn.disabled = false;
+    errEl.textContent = error.message;
+    errEl.classList.remove('hidden');
+  }
 });
 
 function showApp() {
@@ -49,7 +79,12 @@ function showApp() {
   loadOverview();
 }
 
-document.getElementById('logout-btn').addEventListener('click', () => {
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  try {
+    await firebase.auth().signOut();
+  } catch (e) {
+    console.error("Sign out error", e);
+  }
   state = { token: null, userEmail: null, allOrders: [], allProducts: [] };
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');

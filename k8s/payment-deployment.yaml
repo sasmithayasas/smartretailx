@@ -19,6 +19,9 @@ spec:
         image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-payment:latest
         ports:
         - containerPort: 3005
+        env:
+        - name: PORT
+          value: "3005"
         envFrom:
         - configMapRef:
             name: smartretailx-config

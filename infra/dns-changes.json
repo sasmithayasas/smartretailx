@@ -1,0 +1,49 @@
+{
+  "Changes": [
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "dashboard.yasasretail.cfd",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{ "Value": "acf48541c27cc4f8e91242968b8f9a7b-442684063.ap-south-1.elb.amazonaws.com" }]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "catalogue.yasasretail.cfd",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{ "Value": "a7f984cfde27e40fa9193990f54b1caa-1971864529.ap-south-1.elb.amazonaws.com" }]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "order.yasasretail.cfd",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{ "Value": "aba2df348ed9042c39d18fe6965b0a42-1403693531.ap-south-1.elb.amazonaws.com" }]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "inventory.yasasretail.cfd",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{ "Value": "a38f3da7deec5459bb28568a7dbe26bf-1039441787.ap-south-1.elb.amazonaws.com" }]
+      }
+    },
+    {
+      "Action": "UPSERT",
+      "ResourceRecordSet": {
+        "Name": "payment.yasasretail.cfd",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{ "Value": "a47553b70b66b489e81d2dbde93da45c-1113462385.ap-south-1.elb.amazonaws.com" }]
+      }
+    }
+  ]
+}
