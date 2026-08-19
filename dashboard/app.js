@@ -1,11 +1,12 @@
 'use strict';
 
+const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 const CONFIG = {
   API_BASE: window.API_GATEWAY_URL || 'http://localhost',
-  CATALOGUE_SERVICE: 'https://catalogue.yasasretail.cfd',
-  ORDER_SERVICE:     'https://order.yasasretail.cfd',
-  INVENTORY_SERVICE: 'https://inventory.yasasretail.cfd',
-  PAYMENT_SERVICE:   'https://payment.yasasretail.cfd',
+  CATALOGUE_SERVICE: isLocal ? 'http://localhost:3002' : 'https://api.yasasretail.cfd',
+  ORDER_SERVICE:     isLocal ? 'http://localhost:3003' : 'https://api.yasasretail.cfd',
+  INVENTORY_SERVICE: isLocal ? 'http://localhost:3004' : 'https://api.yasasretail.cfd',
+  PAYMENT_SERVICE:   isLocal ? 'http://localhost:3005' : 'https://api.yasasretail.cfd',
 };
 
 function url(portOrUrl, path) {
@@ -134,7 +135,7 @@ async function loadOrderStats() {
   try {
     // For demo, we'll load a user's orders as overview
     const data = await apiFetch(CONFIG.ORDER_SERVICE, '/api/v1/orders/user/demo-user');
-    state.allOrders = data.orders || [];
+    state.allOrders = (data.orders || []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   } catch { state.allOrders = []; }
 
   const total = state.allOrders.length;
@@ -343,7 +344,7 @@ async function loadOrders() {
   document.getElementById('orders-table-container').innerHTML = '<div class="loader-center"><div class="spinner-lg"></div></div>';
   try {
     const data = await apiFetch(CONFIG.ORDER_SERVICE, '/api/v1/orders/user/demo-user');
-    state.allOrders = data.orders || [];
+    state.allOrders = (data.orders || []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     filterOrders();
   } catch {
     document.getElementById('orders-table-container').innerHTML = '<div class="empty-state"><p>Could not load orders. Is the Order Service running?</p></div>';
@@ -362,7 +363,7 @@ function filterOrders() {
         ${filtered.map(o => `
           <tr>
             <td><code>${(o.orderId || '—').slice(0, 8)}...</code></td>
-            <td>${(o.items || []).length} item(s)</td>
+            <td>${(o.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0)} item(s)</td>
             <td>£${parseFloat(o.totalAmount || 0).toFixed(2)}</td>
             <td><span class="badge badge-${o.status}">${o.status}</span></td>
             <td>${o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '—'}</td>
@@ -393,10 +394,10 @@ async function updateOrderStatus(orderId, status) {
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 async function checkHealth() {
   const services = [
-    { key: 'catalogue', port: CONFIG.CATALOGUE_SERVICE, path: '/health', name: 'Catalogue Service' },
-    { key: 'order', port: CONFIG.ORDER_SERVICE, path: '/health', name: 'Order Service' },
-    { key: 'inventory', port: CONFIG.INVENTORY_SERVICE, path: '/health', name: 'Inventory Service' },
-    { key: 'payment', port: CONFIG.PAYMENT_SERVICE, path: '/health', name: 'Payment Service' },
+    { key: 'catalogue', port: CONFIG.CATALOGUE_SERVICE, path: isLocal ? '/health' : '/health/catalogue', name: 'Catalogue Service' },
+    { key: 'order', port: CONFIG.ORDER_SERVICE, path: isLocal ? '/health' : '/health/order', name: 'Order Service' },
+    { key: 'inventory', port: CONFIG.INVENTORY_SERVICE, path: isLocal ? '/health' : '/health/inventory', name: 'Inventory Service' },
+    { key: 'payment', port: CONFIG.PAYMENT_SERVICE, path: isLocal ? '/health' : '/health/payment', name: 'Payment Service' },
   ];
 
   for (const svc of services) {
@@ -467,3 +468,95 @@ setInterval(() => {
   const activeTab = document.querySelector('.tab-content.active');
   if (activeTab && activeTab.id === 'tab-overview') loadOverview();
 }, 30000);
+
+// ── REAL-TIME EVENT STREAM (Server-Sent Events) ───────────────────────────────
+// Connects to the order-service SSE endpoint after login.
+// Receives live push notifications when order statuses change.
+let sseConnection = null;
+let sseReconnectTimer = null;
+
+function connectSSE() {
+  if (sseConnection) return; // Already connected
+
+  const sseUrl = `${CONFIG.ORDER_SERVICE}/api/v1/events/stream`;
+  console.log('[SSE] Connecting to real-time event stream:', sseUrl);
+
+  sseConnection = new EventSource(sseUrl);
+
+  sseConnection.onopen = () => {
+    console.log('[SSE] Connected to real-time event stream');
+    clearTimeout(sseReconnectTimer);
+    // Show a small indicator in the UI
+    const badge = document.getElementById('sse-status');
+    if (badge) { badge.textContent = '● Live'; badge.style.color = '#22c55e'; }
+  };
+
+  sseConnection.onmessage = (evt) => {
+    let data;
+    try { data = JSON.parse(evt.data); } catch { return; }
+
+    console.log('[SSE] Event received:', data);
+
+    switch (data.type) {
+      case 'ORDER_UPDATED':
+        showToast(`🎉 Order ${data.orderId.substring(0, 8)}… status → ${data.status}`, 'success');
+        // If the orders tab is open, refresh it live
+        if (document.getElementById('tab-orders').classList.contains('active')) {
+          loadOrders();
+        }
+        // Always refresh overview stats
+        loadOverview();
+        break;
+
+      case 'STOCK_ALERT':
+        showToast(`⚠️ Low stock alert: SKU ${data.sku} (${data.stock} remaining)`, 'warning');
+        break;
+
+      case 'connected':
+        console.log('[SSE] Handshake confirmed by server');
+        break;
+
+      default:
+        console.log('[SSE] Unknown event type:', data.type);
+    }
+  };
+
+  sseConnection.onerror = () => {
+    console.warn('[SSE] Connection lost — reconnecting in 5s...');
+    const badge = document.getElementById('sse-status');
+    if (badge) { badge.textContent = '● Reconnecting'; badge.style.color = '#f59e0b'; }
+    sseConnection.close();
+    sseConnection = null;
+    // Reconnect with exponential back-off (simple version)
+    sseReconnectTimer = setTimeout(connectSSE, 5000);
+  };
+}
+
+function disconnectSSE() {
+  if (sseConnection) {
+    sseConnection.close();
+    sseConnection = null;
+    console.log('[SSE] Disconnected');
+  }
+  clearTimeout(sseReconnectTimer);
+}
+
+// Hook into login / logout lifecycle
+const _origShowApp = showApp;
+// Patch showApp to also start SSE
+window.addEventListener('DOMContentLoaded', () => {
+  // showApp is called after auth — connect SSE then
+  const origShowApp = window.showApp || showApp;
+});
+
+// Start SSE after Firebase auth resolves
+firebase.auth().onAuthStateChanged((user) => {
+  if (user) {
+    // Small delay to let the app fully initialise
+    setTimeout(connectSSE, 500);
+  } else {
+    disconnectSSE();
+  }
+});
+
+

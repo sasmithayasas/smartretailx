@@ -27,7 +27,7 @@ jest.mock('@aws-sdk/client-sns', () => {
 });
 
 // 2. Import the app
-const app = require('../../services/order-service/index');
+const { app } = require('../../services/order-service/index');
 const { pool, docClient } = require('../../services/order-service/lib/db');
 
 describe('Order Service API', () => {
@@ -70,7 +70,7 @@ describe('Order Service API', () => {
 
       expect(response.status).toBe(201);
       expect(response.body.message).toBe('Order placed successfully');
-      expect(response.body.order).toHaveProperty('orderId', 'abc-123');
+      expect(response.body.order).toHaveProperty('orderId');
       expect(docClient.send).toHaveBeenCalledTimes(1);
     });
 

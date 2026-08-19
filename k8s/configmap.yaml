@@ -9,6 +9,7 @@ data:
   SQS_QUEUE_URL_CATALOGUE: "https://sqs.ap-south-1.amazonaws.com/787182418761/catalogue-queue"
   SQS_QUEUE_URL_INVENTORY: "https://sqs.ap-south-1.amazonaws.com/787182418761/inventory-queue"
   SQS_QUEUE_URL: "https://sqs.ap-south-1.amazonaws.com/787182418761/catalogue-queue"
+  ORDER_QUEUE_URL: "https://sqs.ap-south-1.amazonaws.com/787182418761/order-queue"
   SNS_TOPIC_ARN: "arn:aws:sns:ap-south-1:787182418761:smartretailx-events"
   DYNAMODB_ORDERS_TABLE: "smartretailx-orders"
   DB_HOST: "postgres-service"
@@ -16,3 +17,4 @@ data:
   DB_USER: "postgres"
   DB_NAME_CATALOGUE: "smartretailx_catalogue"
   DB_NAME_INVENTORY: "smartretailx_inventory"
+  AWS_XRAY_DAEMON_ADDRESS: "xray-service.default.svc.cluster.local:2000"

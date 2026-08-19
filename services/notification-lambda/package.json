@@ -1,0 +1,13 @@
+{
+  "name": "notification-lambda",
+  "version": "1.0.0",
+  "description": "SmartRetailX SNS fan-out notification Lambda — sends emails via SES",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "package": "zip -r notification-lambda.zip index.js node_modules package.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-ses": "^3.1092.0"
+  }
+}

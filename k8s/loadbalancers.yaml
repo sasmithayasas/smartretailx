@@ -31,6 +31,9 @@ spec:
     app: catalogue-service
   ports:
   - name: http
+    port: 80
+    targetPort: 3002
+  - name: http-alt
     port: 3002
     targetPort: 3002
   - name: https
@@ -51,6 +54,9 @@ spec:
     app: order-service
   ports:
   - name: http
+    port: 80
+    targetPort: 3003
+  - name: http-alt
     port: 3003
     targetPort: 3003
   - name: https
@@ -71,6 +77,9 @@ spec:
     app: inventory-service
   ports:
   - name: http
+    port: 80
+    targetPort: 3004
+  - name: http-alt
     port: 3004
     targetPort: 3004
   - name: https
@@ -91,6 +100,9 @@ spec:
     app: payment-service
   ports:
   - name: http
+    port: 80
+    targetPort: 3005
+  - name: http-alt
     port: 3005
     targetPort: 3005
   - name: https

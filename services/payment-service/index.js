@@ -1,14 +1,24 @@
 'use strict';
 require('dotenv').config();
+
+// ── AWS X-Ray Distributed Tracing ─────────────────────────────────────────────
+const AWSXRay = require('aws-xray-sdk');
+AWSXRay.middleware.setDefaultName('payment-service');
+AWSXRay.setContextMissingStrategy('LOG_ERROR');
+
 const express = require('express');
 const cors = require('cors');
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 const paymentRoutes = require('./routes/payment');
 
 const app = express();
+// X-Ray: trace incoming requests
+app.use(AWSXRay.express.openSegment('payment-service'));
 app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
-// Prometheus Metrics setup
+// ── Prometheus Metrics ────────────────────────────────────────────────────────
 const client = require('prom-client');
 const collectDefaultMetrics = client.collectDefaultMetrics;
 collectDefaultMetrics({ register: client.register });
@@ -33,9 +43,24 @@ app.get('/metrics', async (req, res) => {
   res.end(await client.register.metrics());
 });
 
-app.get('/', (req, res) => res.json({ status: 'ok', service: 'payment-service', api: '/api/v1/payment' }));
+// ── Swagger ───────────────────────────────────────────────────────────────────
+const swaggerSpec = swaggerJsdoc({
+  definition: {
+    openapi: '3.0.0',
+    info: { title: 'SmartRetailX – Payment Service', version: '1.0.0' },
+    components: {
+      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } }
+    }
+  },
+  apis: ['./routes/*.js'],
+});
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'payment-service', docs: '/api-docs', api: '/api/v1/payment' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'payment-service' }));
 app.use('/api/v1/payment', paymentRoutes);
+
+app.use(AWSXRay.express.closeSegment());
 
 app.use((err, req, res, next) => {
   console.error(err.stack);

@@ -3,7 +3,9 @@ module "eks" {
   version = "~> 20.0"
 
   cluster_name    = var.cluster_name
-  cluster_version = "1.30"
+  cluster_version = "1.31"
+
+  cluster_endpoint_public_access = true
 
   vpc_id                   = module.vpc.vpc_id
   subnet_ids               = module.vpc.private_subnets
@@ -12,12 +14,16 @@ module "eks" {
   # EKS Managed Node Group(s)
   eks_managed_node_groups = {
     smartretailx_nodes = {
-      min_size     = 3
-      max_size     = 6
-      desired_size = 3
+      min_size     = 4
+      max_size     = 4
+      desired_size = 4
 
-      instance_types = ["t3.medium"]
-      capacity_type  = "SPOT" # Saves budget
+      instance_types = ["t3.micro"]
+      capacity_type  = "ON_DEMAND"
+      ami_type       = "AL2023_x86_64_STANDARD" # Saves budget
+      update_config = {
+        max_unavailable = 1
+      }
       
       tags = {
         Environment = "Dev"

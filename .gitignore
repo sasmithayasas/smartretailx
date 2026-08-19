@@ -1,4 +1,65 @@
-# Executables and Binaries
+# ==========================================
+# SmartRetailX - .gitignore
+# ==========================================
+
+# Dependencies
+node_modules/
+*/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & Sensitive Credentials / Keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+serviceAccountKey.json
+*serviceAccount*.json
+
+# Temporary AWS CLI payload & JSON dumps
+infra/assume-role.json
+infra/trust.json
+infra/inventory_policy.json
+infra/attributes-*.json
+infra/dashboard.json
+infra/loadtest-dashboard.json
+infra/ses-dns.json
+infra/apigw-dns-final.json
+infra/route53-update.json
+route53-*.json
+
+# Ad-hoc Scratch & Patch Scripts
+patch.js
+patch_yaml.js
+infra/clear_orders.js
+
+# Terraform Cache, State & Backups
+.terraform/
+**/.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+*.tfvars
+*.tfvars.json
+infra/terraform/edge.tf.disabled
+*.disabled
+
+# Logs, Diagnostics & Temp Files
+*.log
+logs/
+lambda_logs.txt
+*.sqlite
+*.db
+tmp/
+.localstack/
+dist/
+build/
+
+# Executables & Binaries
 *.exe
 *.dll
 *.so
@@ -9,38 +70,10 @@
 *.7z
 infra/eksctl.exe
 
-# Dependencies
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Environment & Secret Files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-*.pem
-*.key
-
-# IDE & System Files
+# IDE & OS Generated Files
 .vscode/
 .idea/
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
-
-# Logs and databases
-*.log
-logs/
-*.sqlite
-*.db
-
-# LocalStack data & temp files
-.localstack/
-tmp/
-dist/
-build/

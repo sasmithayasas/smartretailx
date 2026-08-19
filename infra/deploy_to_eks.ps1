@@ -12,6 +12,7 @@ aws eks update-kubeconfig --name $ClusterName --region $Region
 Write-Host "`n[2/6] Creating SQS queues on AWS..."
 aws sqs create-queue --queue-name catalogue-queue --region $Region 2>$null
 aws sqs create-queue --queue-name inventory-queue --region $Region 2>$null
+aws sqs create-queue --queue-name order-queue     --region $Region 2>$null
 Write-Host "   Queues ready."
 
 # 3. Create real SNS topic on AWS
@@ -23,8 +24,10 @@ Write-Host "   Topic ARN: $TopicArn"
 Write-Host "`n[4/6] Subscribing SQS queues to SNS topic..."
 $CatalogueQueueArn = (aws sqs get-queue-attributes --queue-url "https://sqs.${Region}.amazonaws.com/${AccountId}/catalogue-queue" --attribute-names QueueArn --query Attributes.QueueArn --output text --region $Region)
 $InventoryQueueArn = (aws sqs get-queue-attributes --queue-url "https://sqs.${Region}.amazonaws.com/${AccountId}/inventory-queue" --attribute-names QueueArn --query Attributes.QueueArn --output text --region $Region)
+$OrderQueueArn     = (aws sqs get-queue-attributes --queue-url "https://sqs.${Region}.amazonaws.com/${AccountId}/order-queue"     --attribute-names QueueArn --query Attributes.QueueArn --output text --region $Region)
 aws sns subscribe --topic-arn $TopicArn --protocol sqs --notification-endpoint $CatalogueQueueArn --region $Region | Out-Null
 aws sns subscribe --topic-arn $TopicArn --protocol sqs --notification-endpoint $InventoryQueueArn --region $Region | Out-Null
+aws sns subscribe --topic-arn $TopicArn --protocol sqs --notification-endpoint $OrderQueueArn     --region $Region | Out-Null
 Write-Host "   Subscriptions set up."
 
 # 5. Create DynamoDB orders table
@@ -39,7 +42,7 @@ Write-Host "   DynamoDB table ready."
 
 # 6. Deploy to Kubernetes
 Write-Host "`n[6/6] Deploying to Kubernetes..."
-$K8sDir = "..\k8s"
+$K8sDir = Join-Path $PSScriptRoot "..\k8s"
 
 # Patch secrets.yaml with actual AWS keys
 $AccessKey = aws configure get aws_access_key_id
@@ -65,6 +68,7 @@ kubectl apply -f "$K8sDir\payment-deployment.yaml"
 kubectl apply -f "$K8sDir\payment-service.yaml"
 kubectl apply -f "$K8sDir\dashboard.yaml"
 kubectl apply -f "$K8sDir\ingress.yaml"
+kubectl apply -f "$K8sDir\hpa.yaml"
 
 Write-Host "`n=== Deployment complete! ===" -ForegroundColor Green
 Write-Host "Waiting for pods to start (30s)..."

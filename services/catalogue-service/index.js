@@ -1,5 +1,11 @@
 'use strict';
 require('dotenv').config();
+
+// ── AWS X-Ray Distributed Tracing ─────────────────────────────────────────────
+const AWSXRay = require('aws-xray-sdk');
+AWSXRay.middleware.setDefaultName('catalogue-service');
+AWSXRay.setContextMissingStrategy('LOG_ERROR');
+
 const express = require('express');
 const cors = require('cors');
 const swaggerUi = require('swagger-ui-express');
@@ -7,6 +13,8 @@ const swaggerJsdoc = require('swagger-jsdoc');
 const catalogueRoutes = require('./routes/products');
 
 const app = express();
+// X-Ray: trace incoming requests
+app.use(AWSXRay.express.openSegment('catalogue-service'));
 app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 

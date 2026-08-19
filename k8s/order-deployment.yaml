@@ -19,11 +19,21 @@ spec:
         image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-order:latest
         ports:
         - containerPort: 3003
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
         env:
         - name: PORT
           value: "3003"
+        - name: INVENTORY_SERVICE_URL
+          value: "http://inventory-service.default.svc.cluster.local:3004"
         envFrom:
         - configMapRef:
             name: smartretailx-config
         - secretRef:
             name: smartretailx-secrets
+

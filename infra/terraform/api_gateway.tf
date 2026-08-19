@@ -5,35 +5,88 @@ resource "aws_apigatewayv2_api" "smartretailx_api" {
   description   = "API Gateway for SmartRetailX Microservices"
 }
 
-# 2. VPC Link to connect API Gateway to Private EKS cluster
-resource "aws_apigatewayv2_vpc_link" "eks_vpc_link" {
-  name               = "smartretailx-vpc-link"
-  security_group_ids = [module.eks.node_security_group_id]
-  subnet_ids         = module.vpc.private_subnets
-}
-
-# 3. Integration with the internal Network Load Balancer (NLB) created by EKS
-# Note: The actual NLB ARN would normally be looked up via a data source after EKS ingresses are deployed.
-# For demonstration purposes, we assume a variable or a placeholder.
-resource "aws_apigatewayv2_integration" "eks_integration" {
-  api_id           = aws_apigatewayv2_api.smartretailx_api.id
-  integration_type = "HTTP_PROXY"
-  integration_uri  = "arn:aws:elasticloadbalancing:${var.aws_region}:123456789012:listener/net/dummy-nlb/1234567890123456/1234567890123456" # Placeholder
-  integration_method = "ANY"
-  connection_type    = "VPC_LINK"
-  connection_id      = aws_apigatewayv2_vpc_link.eks_vpc_link.id
-}
-
-# 4. Route all traffic to the EKS integration
-resource "aws_apigatewayv2_route" "default_route" {
-  api_id    = aws_apigatewayv2_api.smartretailx_api.id
-  route_key = "ANY /{proxy+}"
-  target    = "integrations/${aws_apigatewayv2_integration.eks_integration.id}"
-}
-
-# 5. API Gateway Stage
+# 2. API Gateway Stage
 resource "aws_apigatewayv2_stage" "default_stage" {
   api_id      = aws_apigatewayv2_api.smartretailx_api.id
   name        = "$default"
   auto_deploy = true
+}
+
+# 3. Custom Domain Name configuration
+resource "aws_apigatewayv2_domain_name" "api_domain" {
+  domain_name = "api.yasasretail.cfd"
+
+  domain_name_configuration {
+    certificate_arn = "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    endpoint_type   = "REGIONAL"
+    security_policy = "TLS_1_2"
+  }
+}
+
+# 4. API Mapping (Connect API to Domain)
+resource "aws_apigatewayv2_api_mapping" "api_mapping" {
+  api_id      = aws_apigatewayv2_api.smartretailx_api.id
+  domain_name = aws_apigatewayv2_domain_name.api_domain.id
+  stage       = aws_apigatewayv2_stage.default_stage.id
+}
+
+# 5. Route 53 DNS Record
+data "aws_route53_zone" "primary" {
+  name = "yasasretail.cfd."
+}
+
+resource "aws_route53_record" "api_gateway_alias" {
+  zone_id = data.aws_route53_zone.primary.zone_id
+  name    = "api.yasasretail.cfd"
+  type    = "A"
+
+  alias {
+    name                   = aws_apigatewayv2_domain_name.api_domain.domain_name_configuration[0].target_domain_name
+    zone_id                = aws_apigatewayv2_domain_name.api_domain.domain_name_configuration[0].hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+# 6. Proxy Integration to NGINX Load Balancer
+resource "aws_apigatewayv2_integration" "eks_proxy" {
+  api_id           = aws_apigatewayv2_api.smartretailx_api.id
+  integration_type = "HTTP_PROXY"
+  integration_uri  = "http://a220a9bc257004b4e84790ee49e3851c-125957821.ap-south-1.elb.amazonaws.com/{proxy}"
+  integration_method = "ANY"
+}
+
+resource "aws_apigatewayv2_route" "default_route" {
+  api_id    = aws_apigatewayv2_api.smartretailx_api.id
+  route_key = "ANY /{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.eks_proxy.id}"
+}
+
+# Dashboard Domain
+resource "aws_apigatewayv2_domain_name" "dashboard_domain" {
+  domain_name = "dashboard.yasasretail.cfd"
+
+  domain_name_configuration {
+    certificate_arn = "arn:aws:acm:ap-south-1:787182418761:certificate/3aa43cb5-7fc0-4f23-b1e8-9bf575925268"
+    endpoint_type   = "REGIONAL"
+    security_policy = "TLS_1_2"
+  }
+}
+
+resource "aws_apigatewayv2_api_mapping" "dashboard_mapping" {
+  api_id      = aws_apigatewayv2_api.smartretailx_api.id
+  domain_name = aws_apigatewayv2_domain_name.dashboard_domain.id
+  stage       = aws_apigatewayv2_stage.default_stage.id
+}
+
+resource "aws_route53_record" "dashboard_alias" {
+  zone_id = data.aws_route53_zone.primary.zone_id
+  name    = "dashboard.yasasretail.cfd"
+  allow_overwrite = true
+  type    = "A"
+
+  alias {
+    name                   = aws_apigatewayv2_domain_name.dashboard_domain.domain_name_configuration[0].target_domain_name
+    zone_id                = aws_apigatewayv2_domain_name.dashboard_domain.domain_name_configuration[0].hosted_zone_id
+    evaluate_target_health = false
+  }
 }

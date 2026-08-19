@@ -51,16 +51,20 @@ services:
       - "3003:3003"
     environment:
       - PORT=3003
+      - INVENTORY_SERVICE_URL=http://inventory-service:3004
       - AWS_REGION=ap-south-1
       - DYNAMODB_ENDPOINT=http://localstack:4566
       - SNS_ENDPOINT=http://localstack:4566
+      - SQS_ENDPOINT=http://localstack:4566
       - SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:000000000000:smartretailx-events
+      - ORDER_QUEUE_URL=http://localstack:4566/queue/ap-south-1/000000000000/order-queue
       - DYNAMODB_ORDERS_TABLE=smartretailx-orders
       - JWT_SECRET=dev-secret
       - AWS_ACCESS_KEY_ID=test
       - AWS_SECRET_ACCESS_KEY=test
     depends_on:
-      - localstack
+      localstack:
+        condition: service_healthy
 
   inventory-service:
     build: ../services/inventory-service

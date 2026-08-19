@@ -1,7 +1,15 @@
 'use strict';
 require('dotenv').config();
+
+// ── AWS X-Ray Distributed Tracing ─────────────────────────────────────────────
+const AWSXRay = require('aws-xray-sdk');
+AWSXRay.middleware.setDefaultName('inventory-service');
+AWSXRay.setContextMissingStrategy('LOG_ERROR');
+
 const express = require('express');
 const cors = require('cors');
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 const { initDb } = require('./lib/db');
 const inventoryRoutes = require('./routes/inventory');
 const { SQSClient, ReceiveMessageCommand, DeleteMessageCommand } = require('@aws-sdk/client-sqs');
@@ -9,6 +17,8 @@ const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { pool } = require('./lib/db');
 
 const app = express();
+// X-Ray: trace incoming requests
+app.use(AWSXRay.express.openSegment('inventory-service'));
 app.use(cors({ origin: ['https://dashboard.yasasretail.cfd', 'http://dashboard.yasasretail.cfd', 'http://localhost:8888', 'http://localhost'], credentials: true }));
 app.use(express.json());
 
@@ -37,9 +47,24 @@ app.get('/metrics', async (req, res) => {
   res.end(await client.register.metrics());
 });
 
-app.get('/', (req, res) => res.json({ status: 'ok', service: 'inventory-service', api: '/api/v1/inventory' }));
+// ── Swagger ─────────────────────────────────────────────────────────────────────
+const swaggerSpec = swaggerJsdoc({
+  definition: {
+    openapi: '3.0.0',
+    info: { title: 'SmartRetailX – Inventory Service', version: '1.0.0' },
+    components: {
+      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } }
+    }
+  },
+  apis: ['./routes/*.js'],
+});
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+app.get('/', (req, res) => res.json({ status: 'ok', service: 'inventory-service', docs: '/api-docs', api: '/api/v1/inventory' }));
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'inventory-service' }));
 app.use('/api/v1/inventory', inventoryRoutes);
+
+app.use(AWSXRay.express.closeSegment());
 
 app.use((err, req, res, next) => {
   console.error(err.stack);

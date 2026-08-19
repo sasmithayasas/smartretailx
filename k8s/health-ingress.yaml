@@ -1,0 +1,39 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: health-ingress
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/rewrite-target: /health
+spec:
+  rules:
+  - http:
+      paths:
+      - path: /health/catalogue
+        pathType: Exact
+        backend:
+          service:
+            name: catalogue-service
+            port:
+              number: 3002
+      - path: /health/order
+        pathType: Exact
+        backend:
+          service:
+            name: order-service
+            port:
+              number: 3003
+      - path: /health/inventory
+        pathType: Exact
+        backend:
+          service:
+            name: inventory-service
+            port:
+              number: 3004
+      - path: /health/payment
+        pathType: Exact
+        backend:
+          service:
+            name: payment-service
+            port:
+              number: 3005

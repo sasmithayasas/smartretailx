@@ -1,0 +1,50 @@
+﻿{
+    "widgets":  [
+                    {
+                        "width":  12,
+                        "properties":  {
+                                           "region":  "ap-south-1",
+                                           "title":  "Lambda Executions \u0026 Errors",
+                                           "view":  "timeSeries",
+                                           "metrics":  [
+                                                           [
+                                                               "AWS/Lambda",
+                                                               "Invocations",
+                                                               "FunctionName",
+                                                               "smartretailx-notification-service"
+                                                           ],
+                                                           [
+                                                               ".",
+                                                               "Errors",
+                                                               ".",
+                                                               "."
+                                                           ]
+                                                       ],
+                                           "stacked":  false
+                                       },
+                        "y":  0,
+                        "type":  "metric",
+                        "x":  0,
+                        "height":  6
+                    },
+                    {
+                        "width":  12,
+                        "properties":  {
+                                           "region":  "ap-south-1",
+                                           "title":  "SNS Event Bus Traffic",
+                                           "view":  "timeSeries",
+                                           "metrics":  [
+                                                           "AWS/SNS",
+                                                           "NumberOfMessagesPublished",
+                                                           "TopicName",
+                                                           "smartretailx-events"
+                                                       ],
+                                           "stacked":  false
+                                       },
+                        "y":  0,
+                        "type":  "metric",
+                        "x":  12,
+                        "height":  6
+                    }
+                ]
+}

@@ -14,6 +14,10 @@ spec:
       labels:
         app: inventory-service
     spec:
+      volumes:
+      - name: firebase-sa-volume
+        secret:
+          secretName: firebase-sa
       containers:
       - name: inventory-service
         image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-inventory:latest
@@ -26,8 +30,15 @@ spec:
           value: "smartretailx_inventory"
         - name: SQS_QUEUE_URL
           value: "https://sqs.ap-south-1.amazonaws.com/787182418761/inventory-queue"
+        - name: GOOGLE_APPLICATION_CREDENTIALS
+          value: /etc/firebase/serviceAccountKey.json
+        volumeMounts:
+        - name: firebase-sa-volume
+          mountPath: /etc/firebase
+          readOnly: true
         envFrom:
         - configMapRef:
             name: smartretailx-config
         - secretRef:
             name: smartretailx-secrets
+

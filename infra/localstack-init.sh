@@ -18,6 +18,7 @@ awslocal dynamodb create-table \
 awslocal sns create-topic --name smartretailx-events --region ap-south-1
 awslocal sqs create-queue --queue-name inventory-queue --region ap-south-1
 awslocal sqs create-queue --queue-name catalogue-queue --region ap-south-1
+awslocal sqs create-queue --queue-name order-queue --region ap-south-1
 
 awslocal sns subscribe \
     --topic-arn arn:aws:sns:ap-south-1:000000000000:smartretailx-events \
@@ -29,6 +30,12 @@ awslocal sns subscribe \
     --topic-arn arn:aws:sns:ap-south-1:000000000000:smartretailx-events \
     --protocol sqs \
     --notification-endpoint arn:aws:sqs:ap-south-1:000000000000:catalogue-queue \
+    --region ap-south-1
+
+awslocal sns subscribe \
+    --topic-arn arn:aws:sns:ap-south-1:000000000000:smartretailx-events \
+    --protocol sqs \
+    --notification-endpoint arn:aws:sqs:ap-south-1:000000000000:order-queue \
     --region ap-south-1
 
 echo "All LocalStack resources created successfully!"

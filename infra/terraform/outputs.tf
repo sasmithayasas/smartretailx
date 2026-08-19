@@ -15,5 +15,5 @@ output "api_gateway_endpoint" {
 
 output "cloudfront_domain_name" {
   description = "The public CloudFront CDN domain"
-  value       = aws_cloudfront_distribution.api_cdn.domain_name
+  value       = "CloudFront Disabled"
 }

@@ -17,6 +17,14 @@ spec:
         image: 787182418761.dkr.ecr.ap-south-1.amazonaws.com/smartretailx-dashboard:latest
         ports:
         - containerPort: 80
+      - name: xray-daemon
+        image: amazon/aws-xray-daemon:3.3.7
+        ports:
+        - containerPort: 2000
+          protocol: UDP
+        env:
+        - name: AWS_REGION
+          value: "ap-south-1"
 ---
 apiVersion: v1
 kind: Service
@@ -29,3 +37,4 @@ spec:
   - port: 80
     targetPort: 80
   type: ClusterIP
+
